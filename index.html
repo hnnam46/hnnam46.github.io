@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QLTB — Trạm biến áp</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; color:#334; }
+  a { font-weight:600; }
+</style>
+</head>
+<body>
+<p id="tb">Đang mở QLTB… <a id="lk" href="chon-tep.html#m=vo">Bấm vào đây nếu trang không tự chuyển</a></p>
+<script>
+/* Lối vào ngắn của QLTB: mở https://<tên>.github.io/ là tự chuyển sang trang vỏ (chon-tep.html#m=vo).
+   Trang vỏ mở QLTB trong khung và tự theo dõi thư mục, không cần cửa sổ bật lên.
+   ===> CHỈ CẦN SỬA MỘT DÒNG DƯỚI ĐÂY: dán địa chỉ ứng dụng QLTB (kết thúc bằng /exec) vào giữa hai dấu ngoặc kép. <=== */
+var DIA_CHI_QLTB = "https://hnnam46.github.io/qltb/chon-tep.html#m=vo&u=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbyL4vPOCKy_X58SkW7Q6u71MU-S_6Ukkfr9ah5yC63z7W_7Uys_tf_3TuLB5WHOgLniRQ%2Fexec";
+/* Để trống cũng được: trang vỏ dùng địa chỉ đã nhớ trên máy (máy nào đã từng mở link trang vỏ đầy đủ thì mở được). */
+(function() {
+  var u = String(DIA_CHI_QLTB || "").replace(/^\s+|\s+$/g, "");
+  var hop = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_\-]{20,}\/(exec|dev)$/.test(u);
+  var dich = "chon-tep.html#m=vo" + (hop ? "&u=" + encodeURIComponent(u) : "");
+  var lk = document.getElementById("lk"); if (lk) lk.href = dich;
+  window.QLTB_LOI_VAO = { dich: dich, hop: hop };   // chỉ để chạy thử tự động
+  try { location.replace(dich); } catch (e) {}
+})();
+</script>
+</body>
+</html>
