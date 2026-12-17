@@ -48,11 +48,11 @@
    Ba chế độ (QLTB mở trang này kèm phần sau dấu # : t=mã lượt, l=loại mục, n=tên mục, x=đuôi file, o=địa chỉ trang QLTB sẽ nhận tệp, m=chế độ):
    - (không có m)  Chọn 1 tệp: mở hộp chọn tệp CỦA RIÊNG từng mục (nhớ thư mục lần chọn trước), rồi chuyển tệp về QLTB.
    - m=thumuc      Chọn THƯ MỤC MẸ cho 1 mục: trình duyệt cấp quyền đọc thư mục; "tay cầm" thư mục được nhớ vĩnh viễn trên máy này (IndexedDB), chỉ gửi về QLTB TÊN thư mục.
-   - m=theodoi     (2.2) Cửa sổ THEO DÕI ở lại: QLTB gửi lệnh định kỳ, trang trả trạng thái nhẹ (tên / dung lượng / giờ sửa), khi bấm Tạo báo cáo thì quét đầy đủ ngay trong cửa sổ này.
+   - m=theodoi     (2.5) Cửa sổ THEO DÕI ở lại: QLTB gửi lệnh định kỳ, trang trả trạng thái nhẹ (tên / dung lượng / giờ sửa), khi bấm Tạo báo cáo thì quét đầy đủ ngay trong cửa sổ này.
    - m=quet        Quét: với từng mục, dùng tay cầm đã nhớ, mở thư mục năm › tháng THEO TÊN, tìm file đúng ngày, rồi chuyển RIÊNG file đó về QLTB.
    Không có máy chủ nào ở đây: mọi thao tác đọc thư mục/tệp diễn ra trong trình duyệt của bạn, không có gì được tải lên mạng. */
 (function() {
-  var PHIEN_BAN = "2.4";
+  var PHIEN_BAN = "2.6";
   // Chỉ gửi tệp về trang của Google Apps Script (hoặc máy chạy thử) — không gửi cho bất kỳ trang nào khác
   var ORIGIN_HOP_LE = /^(https:\/\/[a-z0-9.-]+\.googleusercontent\.com|https:\/\/script\.google\.com|https:\/\/[a-z0-9.-]+\.google\.com|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
   var $ = function(id) { return document.getElementById(id); };
@@ -409,15 +409,24 @@
       veLai(); if (d) gui({ kind: "qltb-td-trangthai", token: token, reqId: d.reqId, kq: kq });
     }
     function operDong() { var c = true; try { c = !opener || opener.closed; } catch (e) { c = true; } return c; }
+    // Tự đóng khi mồ côi (2.5): nếu KHÔNG còn nhận được bất kỳ tín hiệu nào (kể cả nhịp sống "nhip") từ một trang QLTB nào
+    // trong một thời gian dài — ví dụ trang QLTB đã đóng/tải lại mà không kịp báo đóng cửa sổ này — thì tự đóng, đỡ phải tự tay đóng từng cửa sổ thừa.
+    // Không áp dụng cho TRANG VỎ (laVo): khi đó chính cửa sổ này là tab của người dùng, không được tự đóng.
+    var lanNhan = Date.now(), HAN_MO_COI = 150000;
+    function kiemMoCoi_() { if (!laVo && Date.now() - lanNhan > HAN_MO_COI) { try { window.close(); } catch (e) {} return true; } return false; }
+    if (!laVo) var dongMoCoi_ = setInterval(kiemMoCoi_, 15000);
+    window.QLTB_CHON_TEP.moCoi = { lui: function(ms) { lanNhan -= ms; }, kiem: kiemMoCoi_ };   // chỉ để kiểm thử tự động: lùi đồng hồ nhận tín hiệu rồi kiểm tra ngay, không chờ đồng hồ thật
     window.addEventListener("message", function(ev) {
       var d = ev.data; if (!d || typeof d !== "object" || d.kind !== "qltb-td-lenh") return;
       // Nối lại (2.3): QLTB vừa tải lại trang nên cửa sổ gọi cũ đã mất; trang QLTB mới (cũng của Google) xin nối vào cửa sổ theo dõi còn mở. Chỉ nhận khi cửa sổ gọi cũ đã đóng.
       if (d.cmd === "noi-lai") {
         if (!ev.source || !ORIGIN_HOP_LE.test(String(ev.origin)) || !operDong() || !d.token) return;
         opener = ev.source; dich = ev.origin; token = String(d.token).slice(0, 80);
+        lanNhan = Date.now();
         gui({ kind: "qltb-chon-tep-san-sang", token: token, phienBan: PHIEN_BAN }); veLai(); return;
       }
       if (ev.source !== opener || ev.origin !== dich) return;   // chỉ nghe đúng trang QLTB đã mở cửa sổ này
+      lanNhan = Date.now();   // còn nghe được QLTB (kể cả lệnh "nhip" — không làm gì khác ngoài báo còn sống): hoãn tự đóng
       if (d.cmd === "theodoi") { if (!bangQuet) kiem(d); else gui({ kind: "qltb-td-trangthai", token: token, reqId: d.reqId, ban: true, kq: [] }); }
       else if (d.cmd === "quet" && d.token && !bangQuet) {
         box.textContent = ""; kichThuoc(LON_R, LON_C); hienLop(true);
@@ -447,8 +456,20 @@
     var kh = document.createElement("iframe");
     kh.id = "vo_khung"; kh.title = "QLTB"; kh.setAttribute("allow", "clipboard-read; clipboard-write; fullscreen"); kh.src = u;
     document.body.insertBefore(kh, document.body.firstChild);
+    // Trang vỏ bị nhúng vào trang KHÁC nguồn (vd. Google Sites): Chrome cấm khung nhúng khác nguồn mở hộp chọn thư mục, và bộ nhớ
+    // (nơi giữ quyền thư mục) của khung nhúng bị tách riêng — nên ở đây KHÔNG theo dõi thư mục được. Báo rõ cho người dùng, và báo QLTB
+    // (nhung:true) để QLTB dùng cách cũ (cửa sổ theo dõi nhỏ) thay vì chờ mãi.
+    var nhung = false; try { nhung = window.top !== window && !window.top.location.href; } catch (eN) { nhung = window.top !== window; }
+    if (window.__thuNhung) nhung = true;   // chỉ để chạy thử tự động (jsdom không giả được window.top khác nguồn)
+    if (nhung) {
+      thongBao("mota", "Trang này đang được nhúng trong một trang khác (ví dụ Google Sites). Chrome không cho trang bị nhúng đọc thư mục trên máy, nên ở đây QLTB phải dùng cửa sổ theo dõi nhỏ như cũ. Muốn tự theo dõi mà không có cửa sổ bật lên: mở trực tiếp địa chỉ này trong một tab riêng (hoặc lưu làm dấu trang) — trong Google Sites, dùng nút/liên kết thay vì nhúng.", "loi");
+      var lk = document.createElement("a"); lk.href = location.href; lk.target = "_blank"; lk.rel = "noopener"; lk.textContent = "↗ Mở trong tab riêng"; lk.id = "vo_motab";
+      lk.style.cssText = "display:inline-block;margin-top:8px;font-weight:600";
+      $("gui").textContent = ""; $("gui").appendChild(lk);
+      var eT = document.querySelector(".the"); if (eT) eT.className = "the hien";
+    }
     var daBat = false, canh = setTimeout(function() {
-      if (daBat) return;
+      if (daBat || nhung) return;
       thongBao("mota", "Chưa liên lạc được với QLTB trong khung. Nếu trang trong khung không mở được, hãy dùng địa chỉ QLTB như cũ.", "loi");
       thongBao("gui", ""); var e = document.querySelector(".the"); if (e) e.className = "the hien";
     }, 20000);
@@ -458,6 +479,7 @@
       if (!ev.source || !ORIGIN_HOP_LE.test(String(ev.origin)) || !d.token) return;   // chỉ nhận lời chào từ chính trang QLTB của Google
       clearTimeout(canh); daBat = true;
       opener = ev.source; dich = ev.origin; token = String(d.token).slice(0, 80);      // QLTB trong khung tải lại thì chào lại: nối vào khung mới
+      if (nhung) { gui({ kind: "qltb-chon-tep-san-sang", token: token, phienBan: PHIEN_BAN, nhung: true }); return; }
       if (!viecTheoDoi) { viecTheoDoi = true; cheDoTheoDoi(true); }
       gui({ kind: "qltb-chon-tep-san-sang", token: token, phienBan: PHIEN_BAN });
     });
